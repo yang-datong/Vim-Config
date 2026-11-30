@@ -183,8 +183,11 @@ set noruler "关闭右下角的状态栏，不显示光标位置信息。
 set laststatus=0 "设置状态行的显示方式，0表示不显示状态行。
 "set noshowcmd "在命令行不显示正在输入的命令。
 
-if g:is_vim_studio == 1
+if g:is_vim_studio == 1 || &diff
   set number
+endif
+
+if g:is_vim_studio == 1 || &diff
   set laststatus=2
   "set statusline=file:[%<%f],\ funciton:[%{coc#status()}%{get(b:,'coc_current_function','')}()]\ %=\ [%P]
   set statusline=file:[%<%f],\ funciton:[%{get(b:,'coc_current_function','')}()]\ %=\ [%P]

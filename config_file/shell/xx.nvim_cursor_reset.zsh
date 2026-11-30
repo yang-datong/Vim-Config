@@ -1,18 +1,12 @@
 [[ -n "${XX_NVIM_CURSOR_RESET_LOADED-}" ]] && return
 typeset -g XX_NVIM_CURSOR_RESET_LOADED=1
 
-typeset -gi NVIM_CURSOR_NEEDS_RESET=0
+autoload -Uz add-zsh-hook
 
-# Reset terminal cursor to bar only after editor commands exit.
-mark_nvim_cursor_reset_preexec() {
-  [[ "$1" =~ '(^|[[:space:];|&()])(v|vim|nvim|vimm|neovim|nvimdiff)([[:space:];|&()]|$)' ]] || return
-  NVIM_CURSOR_NEEDS_RESET=1
-}
-
+# Always restore terminal cursor to steady bar before each prompt so editors
+# launched indirectly (e.g., `git difftool`, `git commit`) also reset cleanly.
 reset_cursor_after_nvim_precmd() {
-  (( NVIM_CURSOR_NEEDS_RESET )) || return
-  NVIM_CURSOR_NEEDS_RESET=0
-  [[ -t 1 ]] || return
+  [[ -t 1 && "${TERM-}" != "dumb" ]] || return 0
 
   local seq=$'\e[6 q'
   if [[ -n "${TMUX-}" ]]; then
@@ -21,5 +15,5 @@ reset_cursor_after_nvim_precmd() {
   print -n -- "$seq"
 }
 
-add-zsh-hook preexec mark_nvim_cursor_reset_preexec
+add-zsh-hook -d preexec mark_nvim_cursor_reset_preexec 2>/dev/null
 add-zsh-hook precmd reset_cursor_after_nvim_precmd
