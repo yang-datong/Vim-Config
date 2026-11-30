@@ -226,20 +226,81 @@ require'marks'.setup {
 
 --============================== nvim-Treesitter ===============================
 require('nvim-treesitter').setup()
-require('nvim-treesitter').install({ "asm", "nasm", "glsl" })
+require('nvim-treesitter').install({ "asm", "nasm", "glsl", "c", "cpp", "python", "bash" })
+
+local ts_highlight_filetypes = {
+  asm = true,
+  nasm = true,
+  glsl = true,
+}
+
+local function is_ts_eligible_buffer(buf, max_filesize, max_lines)
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
+    return false, false
+  end
+  if vim.api.nvim_buf_line_count(buf) > max_lines then
+    return false, true
+  end
+  local filename = vim.api.nvim_buf_get_name(buf)
+  if filename ~= "" then
+    local ok, stats = pcall(vim.uv.fs_stat, filename)
+    if ok and stats and stats.size > max_filesize then
+      return false, true
+    end
+  end
+  return true, false
+end
+
+local function apply_treesitter_folding(buf)
+  local ft = vim.bo[buf].filetype
+  if ft == "" then return end
+
+  local eligible, is_large = is_ts_eligible_buffer(buf, 300 * 1024, 5000)
+  local use_ts_fold = false
+  if eligible then
+    local lang = vim.treesitter.language.get_lang(ft) or ft
+    local ok_lang = lang ~= "" and pcall(vim.treesitter.language.add, lang)
+    use_ts_fold = ok_lang and vim.treesitter.query.get(lang, "folds") ~= nil
+  end
+
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_buf(win) == buf and not vim.wo[win].diff then
+      if use_ts_fold then
+        vim.wo[win].foldmethod = "expr"
+        vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+      elseif is_large then
+        vim.wo[win].foldmethod = "manual"
+      end
+    end
+  end
+end
 
 vim.api.nvim_create_autocmd('FileType', {
-  pattern = { "asm", "nasm", "glsl" },
+  group = vim.api.nvim_create_augroup('TreesitterHighlightAndFold', { clear = true }),
   callback = function(ev)
     local buf = ev.buf
-    local max_filesize = 300 * 1024 -- 300 KB
-    local filename = vim.api.nvim_buf_get_name(buf)
-    local ok, stats = pcall(vim.uv.fs_stat, filename)
-    if ok and stats and stats.size <= max_filesize then
-      pcall(vim.treesitter.start, buf)
+    if ts_highlight_filetypes[ev.match] then
+      local eligible = is_ts_eligible_buffer(buf, 300 * 1024, 5000)
+      if eligible then
+        pcall(vim.treesitter.start, buf)
+      end
     end
+    apply_treesitter_folding(buf)
   end,
 })
+
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = vim.api.nvim_create_augroup('TreesitterWindowFoldSync', { clear = true }),
+  callback = function(ev)
+    apply_treesitter_folding(ev.buf)
+  end,
+})
+
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.api.nvim_buf_is_loaded(buf) then
+    apply_treesitter_folding(buf)
+  end
+end
 
 --============================== gtrans ========================================
 require('gtrans').setup()
