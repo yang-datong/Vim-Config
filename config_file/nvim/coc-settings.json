@@ -6,8 +6,8 @@
   "clangd.arguments": [
     "--completion-style=detailed",
     "--header-insertion=iwyu",
-    "--background-index",
-    "--clang-tidy"
+    "--background-index"
+    // "--clang-tidy"
   ],
   "inlayHint.enable": false,
   "semanticTokens.enable": true,  // c/c++ 语法高亮（主要是宏定义的高亮）
@@ -24,7 +24,7 @@
     }
   },
   "mcp": {
-    "autoStart": true,
+    "autoStart": false,
     "allowedTools": [
      "editor/state",
       "document/read",

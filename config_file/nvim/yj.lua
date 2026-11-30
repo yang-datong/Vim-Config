@@ -35,6 +35,49 @@ function GetAllSnippets()
 end
 
 --============================== Coc vim ========================================
+-- 限制 coc.nvim 工作区只在当前 cwd 及子目录内解析（跨 macOS / Linux）
+local function build_coc_ignored_folders(cwd)
+  local ignored = {
+    "$HOME",
+    "$HOME/.cargo/**",
+    "$HOME/.rustup/**",
+    "$HOME/pkg/mod/**",
+    "$HOMEBREW_PREFIX/**",
+  }
+  local dir = vim.fn.fnamemodify(cwd, ":h")
+  while dir ~= "" do
+    table.insert(ignored, dir)
+    local parent = vim.fn.fnamemodify(dir, ":h")
+    if parent == dir then break end
+    dir = parent
+  end
+  return ignored
+end
+
+local function apply_coc_cwd_workspace(cwd)
+  local ignored = build_coc_ignored_folders(cwd)
+  local cfg = vim.g.coc_user_config or {}
+  cfg["workspace.ignoredFolders"] = ignored
+  cfg["workspace.bottomUpFiletypes"] = { "*" }
+  vim.g.coc_user_config = cfg
+
+  if vim.fn.exists("*coc#rpc#ready") == 1 and vim.fn["coc#rpc#ready"]() == 1 then
+    vim.fn["coc#config"]("workspace.ignoredFolders", ignored)
+  end
+end
+
+if vim.g.is_coc_vim ~= 0 then
+  apply_coc_cwd_workspace(vim.fn.getcwd())
+
+  vim.api.nvim_create_autocmd("DirChanged", {
+    group = vim.api.nvim_create_augroup("CocScopeWorkspaceToCwd", { clear = true }),
+    callback = function(ev)
+      local new_cwd = (ev.file and ev.file ~= "") and ev.file or vim.fn.getcwd()
+      apply_coc_cwd_workspace(new_cwd)
+    end,
+  })
+end
+
 --coc的函数补充后使用<C-j> <C-k>来跳转到上、下参数
 vim.opt.updatetime = 300 -- or 100
 local keyset = vim.keymap.set
