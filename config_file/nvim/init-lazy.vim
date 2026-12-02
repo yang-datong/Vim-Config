@@ -257,6 +257,8 @@ cnoreabbrev WQall! wqall!
 cnoreabbrev WQall wqall
 cnoreabbrev wQall! wqall!
 cnoreabbrev wQall wqall
+cnoreabbrev <expr> copy ExpandCommandAlias('copy', 'Copy', 1)
+cnoreabbrev <expr> gdb ExpandCommandAlias('gdb', 'GDB', 0)
 "}
 
 " Mapping {
@@ -520,6 +522,10 @@ endif
 
 " Command {  "auto merge text to one line
 :command -range=% Line :<line1>,<line2>s/\n/ /g | noh
+" }
+
+" Copy current file path and line number {
+command! -range Copy call CopyFilePathAndLine(<range>, <line1>, <line2>)
 " }
 
 " Command {  "Expand t-o-d-o list

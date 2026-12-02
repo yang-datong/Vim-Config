@@ -146,6 +146,49 @@ function! ToggleHexMode()
 endfunction
 " }
 
+" Expand lowercase command alias only when typed as the command itself {
+func! ExpandCommandAlias(alias, target, allow_visual)
+  if getcmdtype() !=# ':'
+    return a:alias
+  endif
+  let l:cmd = getcmdline()
+  if l:cmd ==# a:alias || (a:allow_visual && l:cmd ==# "'<,'>" . a:alias)
+    return a:target
+  endif
+  return a:alias
+endfunc
+" }
+
+" Copy current file path and line number (or range) to system clipboard {
+func! CopyFilePathAndLine(has_range, line1, line2)
+  let l:name = expand('%')
+  if empty(l:name)
+    echohl WarningMsg | echom '当前缓冲区没有关联文件路径' | echohl None
+    return
+  endif
+
+  let l:path = fnamemodify(l:name, ':.')
+  if a:has_range
+    let l:range_str = (a:line1 == a:line2) ? string(a:line1) : (a:line1 . '-' . a:line2)
+  else
+    let l:range_str = string(line('.'))
+  endif
+  let l:result = l:path . ':' . l:range_str
+
+  silent! call setreg('+', l:result)
+  if has('mac')
+    silent! call setreg('*', l:result)
+  endif
+  call setreg('"', l:result)
+
+  if has('nvim')
+    call v:lua.vim.notify('Copied: ' . l:result, 2)
+  else
+    echom 'Copied: ' . l:result
+  endif
+endfunc
+" }
+
 " For mutable GDB points
 func GetAllMarksToGDBDbgPoints()
     "只支持字母标记，其他标记会造成混乱
