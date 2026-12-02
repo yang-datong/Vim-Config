@@ -143,7 +143,11 @@ vim.api.nvim_create_augroup('CocGroup', {})
 -- 高亮显示符号及其引用（鼠标处于空闲状态） 
 vim.api.nvim_create_autocmd('CursorHold', {
   group = 'CocGroup',
-  command = "silent call CocActionAsync('highlight')",
+  callback = function()
+    if vim.b.coc_enabled ~= 0 then
+      pcall(vim.fn.CocActionAsync, 'highlight')
+    end
+  end,
   desc = 'Highlight symbol under cursor on CursorHold'
 })
 
@@ -234,9 +238,20 @@ local ts_highlight_filetypes = {
   glsl = true,
 }
 
+local c_cpp_filetypes = {
+  c = true,
+  cpp = true,
+}
+
+local LARGE_FILE_MAX_BYTES = 300 * 1024
+local LARGE_FILE_MAX_LINES = 5000
+
 local function is_ts_eligible_buffer(buf, max_filesize, max_lines)
   if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
     return false, false
+  end
+  if vim.b[buf].is_large_file == 1 then
+    return false, true
   end
   if vim.api.nvim_buf_line_count(buf) > max_lines then
     return false, true
@@ -251,11 +266,25 @@ local function is_ts_eligible_buffer(buf, max_filesize, max_lines)
   return true, false
 end
 
+local function apply_c_cpp_highlight_guard(buf)
+  local ft = vim.bo[buf].filetype
+  if not c_cpp_filetypes[ft] then return end
+
+  local _, is_large = is_ts_eligible_buffer(buf, LARGE_FILE_MAX_BYTES, LARGE_FILE_MAX_LINES)
+  if not is_large then return end
+
+  if vim.bo[buf].syntax ~= "OFF" then
+    vim.bo[buf].syntax = "OFF"
+  end
+  pcall(vim.treesitter.stop, buf)
+  vim.b[buf].coc_enabled = 0
+end
+
 local function apply_treesitter_folding(buf)
   local ft = vim.bo[buf].filetype
   if ft == "" then return end
 
-  local eligible, is_large = is_ts_eligible_buffer(buf, 300 * 1024, 5000)
+  local eligible, is_large = is_ts_eligible_buffer(buf, LARGE_FILE_MAX_BYTES, LARGE_FILE_MAX_LINES)
   local use_ts_fold = false
   if eligible then
     local lang = vim.treesitter.language.get_lang(ft) or ft
@@ -280,24 +309,35 @@ vim.api.nvim_create_autocmd('FileType', {
   callback = function(ev)
     local buf = ev.buf
     if ts_highlight_filetypes[ev.match] then
-      local eligible = is_ts_eligible_buffer(buf, 300 * 1024, 5000)
+      local eligible = is_ts_eligible_buffer(buf, LARGE_FILE_MAX_BYTES, LARGE_FILE_MAX_LINES)
       if eligible then
         pcall(vim.treesitter.start, buf)
       end
     end
+    apply_c_cpp_highlight_guard(buf)
     apply_treesitter_folding(buf)
+  end,
+})
+
+vim.api.nvim_create_autocmd('Syntax', {
+  group = vim.api.nvim_create_augroup('CCppLargeSyntaxGuard', { clear = true }),
+  pattern = { 'c', 'cpp' },
+  callback = function(ev)
+    apply_c_cpp_highlight_guard(ev.buf)
   end,
 })
 
 vim.api.nvim_create_autocmd('BufWinEnter', {
   group = vim.api.nvim_create_augroup('TreesitterWindowFoldSync', { clear = true }),
   callback = function(ev)
+    apply_c_cpp_highlight_guard(ev.buf)
     apply_treesitter_folding(ev.buf)
   end,
 })
 
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
   if vim.api.nvim_buf_is_loaded(buf) then
+    apply_c_cpp_highlight_guard(buf)
     apply_treesitter_folding(buf)
   end
 end

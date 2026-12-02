@@ -28,23 +28,20 @@ endfunc
 
 
 func CheckISLargeFile(maxSize)
-  if getfsize(expand("%:p")) > a:maxSize
-    " 关闭语法高亮
-    syntax off
-    " 关闭文件类型检测
-    filetype off
-    " 设置其他性能优化选项……
-    set lazyredraw
-    set nowrap
-    set noswapfile
-    set nobackup
-    set nowritebackup
-    let g:minimun_use=1
-    echo "[Leader File Model]"
-    " 大于1G
-    if getfsize(expand("%:p")) > 100000000
-      let g:minimun_use = 1
-      call CheckIsSetMinimunMode()
+  let l:fsize = getfsize(expand("<afile>:p"))
+  if l:fsize > a:maxSize
+    let b:is_large_file = 1
+    let b:coc_enabled = 0
+    " 仅对当前大文件 buffer 关闭语法高亮、折行、交换文件和自动折叠，避免全局污染
+    setlocal syntax=OFF
+    setlocal nowrap
+    setlocal noswapfile
+    setlocal foldmethod=manual
+    echo "[Large File Mode]"
+    " 超大文件（>100MB）额外关闭局部撤销历史并允许隐藏即卸载，避免内存暴涨
+    if l:fsize > 100000000
+      setlocal undolevels=-1
+      setlocal bufhidden=unload
     endif
   endif
 endfunc
