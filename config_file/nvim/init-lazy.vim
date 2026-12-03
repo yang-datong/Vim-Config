@@ -579,7 +579,7 @@ autocmd BufReadPost *.{bin,jpg,jpeg,JPG,JPEG,h264,h265,h266,avc,hevc,vvc,obu,yuv
 augroup large_file_mode
   autocmd!
   autocmd BufReadPre * call CheckISLargeFile(3000000)
-  autocmd FileType,BufWinEnter * if get(b:, 'is_large_file', 0) | setlocal syntax=OFF nowrap foldmethod=manual | endif
+  autocmd FileType * if get(b:, 'is_large_file', 0) | setlocal syntax=OFF nowrap foldmethod=manual | endif
 augroup END
 
 

@@ -197,7 +197,7 @@ return {
         callback = helper.set_nerdtree_current_file_highlight,
       })
 
-      g.NERDTreeChDirMode = 2
+      g.NERDTreeChDirMode = 0
       g.NERDTreeShowHidden = 1
       g.NERDTreeShowBookmarks = 1
       g.NERDTreeHighlightCursorline = 1

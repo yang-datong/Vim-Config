@@ -297,7 +297,7 @@ local function apply_treesitter_folding(buf)
       if use_ts_fold then
         vim.wo[win].foldmethod = "expr"
         vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
-      elseif is_large then
+      elseif is_large and not (c_cpp_filetypes[ft] and vim.bo[buf].syntax ~= "OFF") then
         vim.wo[win].foldmethod = "manual"
       end
     end
@@ -319,19 +319,14 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
-vim.api.nvim_create_autocmd('Syntax', {
-  group = vim.api.nvim_create_augroup('CCppLargeSyntaxGuard', { clear = true }),
-  pattern = { 'c', 'cpp' },
-  callback = function(ev)
-    apply_c_cpp_highlight_guard(ev.buf)
-  end,
-})
-
 vim.api.nvim_create_autocmd('BufWinEnter', {
   group = vim.api.nvim_create_augroup('TreesitterWindowFoldSync', { clear = true }),
   callback = function(ev)
-    apply_c_cpp_highlight_guard(ev.buf)
-    apply_treesitter_folding(ev.buf)
+    local buf = ev.buf
+    if c_cpp_filetypes[vim.bo[buf].filetype] and vim.bo[buf].syntax ~= "OFF" then
+      vim.b[buf].coc_enabled = nil
+    end
+    apply_treesitter_folding(buf)
   end,
 })
 
