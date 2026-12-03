@@ -1,47 +1,61 @@
 #!/bin/bash
 set -e
 
-work_dirs=(
-	#Config
-	"$HOME/sh_foot"
-	"$HOME/Study"
-	"$HOME/MD-Note"
+CONFIG_FILE="$HOME/.save-work-repos"
+work_dirs=()
 
-	#My Project
-	"$HOME/H264Encoder"
-	"$HOME/JPEGer"
-	"$HOME/H264Decoder"
-	"$HOME/HEVCDecoder"
-	"$HOME/AV1Decoder"
-	"$HOME/VVCDecoder"
+print_config_example() {
+	cat >&2 <<'EOF'
+Example ~/.save-work-repos:
+  # Config
+  ~/sh_foot
+  ~/MD-Note
 
-	#Project 1
-	"$HOME/ffmpeg-4.4.2"
-	"$HOME/x264-0.164.5"
-	"$HOME/x265-3.6"
-	"$HOME/dav1d-1.5.3"
-	"$HOME/svtav1-4.1.0"
-	"$HOME/vvcd"
-	"$HOME/vvcd-fast"
-	"$HOME/ffmpeg-hevc-decoder-8.0"
-)
-
-to_icloud() {
-	pushd ~/Library/Mobile\ Documents/com~apple~CloudDocs
-	cp -vr ~/Desktop/demo1 ./                                                         #save demo1
-	cp -vr ~/.config/nvim/init.vim ./sh_foot/                                         #save nvim config
-	cp -vr ~/.config/nvim/plugged/vim-snippets/UltiSnips/markdown.snippets ./sh_foot/ #save markdown.snippets
-	popd
-	echo -e "\033[31m[🍺!!!!!!!!!!!Done!!!!!!!!!!!]"
+  # Absolute path
+  /path/to/your/repo
+EOF
 }
 
-from_icloud() {
-	pushd ~/Library/Mobile\ Documents/com~apple~CloudDocs
-	cp -rv ./sh_foot/init.vim ~/.config/nvim/init.vim
-	cp -rv ./sh_foot/markdown.snippets ~/.config/nvim/plugged/vim-snippets/UltiSnips/markdown.snippets
-	cp -rv ./demo1 ~/Desktop/
-	popd
-	echo -e "\033[31m[🍺##########Done#############]"
+load_work_dirs() {
+	if [ ! -f "$CONFIG_FILE" ]; then
+		echo "Error: Config file not found: $CONFIG_FILE" >&2
+		print_config_example
+		exit 1
+	fi
+
+	local line_num=0
+	local line
+	while IFS= read -r line || [ -n "$line" ]; do
+		line_num=$((line_num + 1))
+		# Strip trailing CR (in case of CRLF) and leading/trailing whitespace
+		line="${line%$'\r'}"
+		line="${line#"${line%%[![:space:]]*}"}"
+		line="${line%"${line##*[![:space:]]}"}"
+
+		# Skip blank lines and comment lines
+		if [ -z "$line" ] || [[ "$line" == \#* ]]; then
+			continue
+		fi
+
+		if [[ "$line" == "~" ]]; then
+			line="$HOME"
+		elif [[ "$line" == "~/"* ]]; then
+			line="$HOME/${line#"~/"}"
+		elif [[ "$line" != /* ]]; then
+			echo "Error: Invalid path in $CONFIG_FILE at line $line_num: $line" >&2
+			echo "Only absolute paths (/...) or ~-prefixed paths (~/...) are supported." >&2
+			print_config_example
+			exit 1
+		fi
+
+		work_dirs+=("$line")
+	done <"$CONFIG_FILE"
+
+	if [ ${#work_dirs[@]} -eq 0 ]; then
+		echo "Error: No repository paths configured in $CONFIG_FILE" >&2
+		print_config_example
+		exit 1
+	fi
 }
 
 to_github() {
@@ -74,19 +88,19 @@ from_github() {
 	echo "Done!"
 }
 
+load_work_dirs
+
 cmd_name="$(basename "$0")"
 if [[ "$cmd_name" == "pull-work" || "$1" == "pull" ]]; then
 	echo "Are you sure you want to pull it? The original file will be overwritten! [Y/n]"
 	read -r is_ok
 	if [[ "$is_ok" != "n" && "$is_ok" != "N" ]]; then
-		#from_icloud
 		from_github
 	fi
 else
 	echo "Are you sure you want to save? The original file will be overwritten![Y/n]"
 	read -r is_ok
 	if [[ "$is_ok" != "n" && "$is_ok" != "N" ]]; then
-		#to_icloud
 		to_github
 	fi
 fi
