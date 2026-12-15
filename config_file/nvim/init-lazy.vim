@@ -220,8 +220,14 @@ noremap <4-LeftMouse> <Nop>
 "noremap <LeftDrag> <Nop>
 "endif
 
-" vim -d 默认会关闭自动换行（nowrap），导致长行只能向右滚动查看。开启视觉换行（wrap）后
-autocmd VimEnter * if &diff | execute 'windo set wrap linebreak' | endif
+" diff 模式下开启视觉换行，避免长行需要水平滚动
+augroup diff_wrap
+  autocmd!
+  " 启动时进入 diff 模式（nvim -d、git difftool）
+  autocmd VimEnter * if &diff | execute 'windo setlocal wrap linebreak' | endif
+  " 运行时进入 diff 模式（Fugitive、diffsplit、diffthis）
+  autocmd OptionSet diff if &diff | setlocal wrap linebreak | endif
+augroup END
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 "                      2. 按键映射区域                              "
