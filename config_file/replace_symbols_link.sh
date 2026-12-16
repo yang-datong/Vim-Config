@@ -29,6 +29,8 @@ main() {
 	replace_symbols_link "$ME/.clangd" "$SH_FOOT/config_file/xx.clangd"
 	replace_symbols_link "$ME/.aria2/aria2.conf" "$SH_FOOT/config_file/aria2.conf"
 
+	replace_symbols_link "$ME/.tmux.conf" "$SH_FOOT/config_file/xx.tmux.conf"
+
 	#vim
 	replace_symbols_link "$ME/.vimrc" "$SH_FOOT/config_file/nvim/xx.vimrc"
 	#neovim
