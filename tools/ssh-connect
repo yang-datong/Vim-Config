@@ -3,6 +3,19 @@ set -e
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/ssh/client.sh"
 
 parse_options connect "$@"
+shift $((OPTIND - 1))
+if (( $# > 0 )); then
+  if (( $# > 1 )) || [[ $1 != ?*@?* ]]; then
+    echo "Invalid target: $*" >&2
+    exit 1
+  fi
+  if [[ -n ${ip:-} || -n ${user:-} ]]; then
+    echo "Target USER@HOST cannot be combined with -i/--ip or -u/--user" >&2
+    exit 1
+  fi
+  user=${1%@*}
+  ip=${1#*@}
+fi
 init_input_info
 if [[ -n $is_sftp ]]; then
   run_client sftp "$user@$ip"

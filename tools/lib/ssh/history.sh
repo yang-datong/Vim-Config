@@ -1,6 +1,7 @@
 # Shared by ssh-connect and ssh-cp. Keep legacy password records separate.
 ssh_history="$HOME/.ssh_history"
 key_history="$HOME/.ssh_key_history"
+default_history="$HOME/.ssh_default_history"
 
 remember_connection() (
   umask 077
@@ -13,18 +14,23 @@ remember_connection() (
 select_connection() {
   local -a hosts=() users=() ports=() methods=() credentials=()
   local line path host login number secret method i choice=1 label
-  for path in "$key_history" "$ssh_history"; do
+  for path in "$key_history" "$default_history" "$ssh_history"; do
     [[ -f $path ]] || continue
     while IFS= read -r line; do
       if [[ $path == "$key_history" ]]; then
         # Keep the path last so spaces in filenames survive parsing.
         read -r host login number secret <<<"$line"
         method=key
+      elif [[ $path == "$default_history" ]]; then
+        read -r host login number _ <<<"$line"
+        secret=
+        method=default
       else
         read -r host login secret number _ <<<"$line"
         method=password
       fi
-      [[ -n $host && -n $login && -n $secret ]] || continue
+      [[ -n $host && -n $login ]] || continue
+      [[ $method == default || -n $secret ]] || continue
       hosts+=("$host")
       users+=("$login")
       ports+=("${number:-22}")
@@ -35,7 +41,7 @@ select_connection() {
 
   local total=${#hosts[@]}
   if (( total == 0 )); then
-    echo "没有连接记录，请指定 -i IP -u USER (--key FILE 或 -p PASSWORD)" >&2
+    echo "没有连接记录，请指定 USER@HOST 或 -i IP -u USER [--key FILE | -p PASSWORD]" >&2
     return 1
   fi
   if (( total > 1 )) || [[ $1 == show ]]; then
@@ -60,7 +66,10 @@ select_connection() {
   if [[ ${methods[i]} == key ]]; then
     key_file=${credentials[i]}
     unset passwd
+  elif [[ ${methods[i]} == default ]]; then
+    unset key_file passwd
   else
     passwd=${credentials[i]}
+    unset key_file
   fi
 }

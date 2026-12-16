@@ -1,6 +1,6 @@
 usage() {
   local suffix=' [--] FILE_OR_DIRECTORY'
-  [[ $1 != connect ]] || suffix=' [--sftp]'
+  [[ $1 != connect ]] || suffix=' [--sftp] [USER@HOST]'
   cat <<HELP
 Usage: ${0##*/} [options]$suffix
   -h, --help             Display this message
@@ -9,7 +9,7 @@ Usage: ${0##*/} [options]$suffix
   -s, --show             List saved connections
   -i, --ip HOST          SSH host
   -u, --user USER        SSH username
-  -p, --passwd PASSWORD  SSH password
+  -p, --passwd PASSWORD  SSH password (omit -p and --key for default SSH auth)
       --key FILE         Private key instead of -p (requires -i and -u)
   -P, --port PORT        SSH port (default: 22)
 HELP

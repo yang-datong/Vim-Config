@@ -4,7 +4,7 @@ source "$ssh_lib/history.sh"
 source "$ssh_lib/options.sh"
 
 init_input_info() {
-  if [[ ! -v key_file && ( -z $ip || -z $user || -z $passwd ) ]]; then
+  if [[ ! -v key_file && ( -z $ip || -z $user ) ]]; then
     select_connection connect
   fi
   port=${port:-22}
@@ -20,6 +20,8 @@ init_input_info() {
     [[ $key_file == /* ]] || key_file="$PWD/$key_file"
     key_args=(-i "$key_file" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey)
     remember_connection "$key_history" "$ip $user $port $key_file"
+  elif [[ ! -v passwd ]]; then
+    remember_connection "$default_history" "$ip $user $port"
   fi
 }
 
@@ -31,6 +33,9 @@ run_client() {
   [[ $client != ssh ]] || port_flag=-p
   if [[ -v key_file ]]; then
     exec "$client" "${flags[@]}" "${key_args[@]}" "$port_flag" "$port" -- "$@"
+  fi
+  if [[ ! -v passwd ]]; then
+    exec "$client" "${flags[@]}" "$port_flag" "$port" -- "$@"
   fi
 
   local -a options=()
