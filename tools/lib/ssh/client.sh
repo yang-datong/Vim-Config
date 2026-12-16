@@ -4,12 +4,12 @@ source "$ssh_lib/history.sh"
 source "$ssh_lib/options.sh"
 
 init_input_info() {
-  if [[ ! -v key_file && ( -z $ip || -z $user ) ]]; then
+  if [[ -z ${key_file+x} && ( -z $ip || -z $user ) ]]; then
     select_connection connect
   fi
   port=${port:-22}
-  if [[ -v key_file ]]; then
-    if [[ -v passwd || -z $ip || -z $user ]]; then
+  if [[ -n ${key_file+x} ]]; then
+    if [[ -n ${passwd+x} || -z $ip || -z $user ]]; then
       echo "--key requires -i and -u and cannot be combined with -p/--passwd" >&2
       return 1
     fi
@@ -20,7 +20,7 @@ init_input_info() {
     [[ $key_file == /* ]] || key_file="$PWD/$key_file"
     key_args=(-i "$key_file" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey)
     remember_connection "$key_history" "$ip $user $port $key_file"
-  elif [[ ! -v passwd ]]; then
+  elif [[ -z ${passwd+x} ]]; then
     remember_connection "$default_history" "$ip $user $port"
   fi
 }
@@ -31,10 +31,10 @@ run_client() {
   local -a flags=()
   [[ $client != scp ]] || flags=(-r)
   [[ $client != ssh ]] || port_flag=-p
-  if [[ -v key_file ]]; then
+  if [[ -n ${key_file+x} ]]; then
     exec "$client" "${flags[@]}" "${key_args[@]}" "$port_flag" "$port" -- "$@"
   fi
-  if [[ ! -v passwd ]]; then
+  if [[ -z ${passwd+x} ]]; then
     exec "$client" "${flags[@]}" "$port_flag" "$port" -- "$@"
   fi
 
