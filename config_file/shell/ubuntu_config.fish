@@ -1,39 +1,17 @@
-if status is-interactive
+status is-interactive; or return
 
-set fish_greeting #去除提示
+set -gx SH_FOOT "$HOME/sh_foot"
+set -gx PATH "$HOME/MySoftWare/jadx/bin" "$HOME/.local/bin" $PATH
+set -gx CLOUD "$HOME/Documents/GoogleDrive"
+set -gx ANDROID_NDK_HOME /usr/lib/android-ndk
+set -gx TMPDIR /tmp
+set -gx LS_COLORS "rs=0:di=38;5;33:ln=38;5;205:mh=00:pi=40;38;5;226:so=38;5;13:do=38;5;5:bd=40;38;5;226:cd=40;38;5;226:or=40;38;5;221:mi=00:su=38;5;1:sg=38;5;16:ca=38;5;9:tw=40;38;5;222:ow=38;5;34:st=40;38;5;13:ex=38;5;196:"
 
-#Ubuntu
-set -x PATH $PATH $HOME/.local/bin/
-set -x PATH $PATH $HOME/MySoftWare/jadx/bin
-
-set -x SH_FOOT $HOME/sh_foot
-set -x CLOUD $HOME/Documents/GoogleDrive
-set -x ANDROID_NDK_HOME /usr/lib/android-ndk
-set -x TMPDIR /tmp
-
-if test -f $HOME/.AI-Key.txt
-    set -x GEMINI_API_KEY (cat $HOME/.AI-Key.txt | grep GEMINI_API_KEY | awk '{print $2}')
-    set -x AVANTE_GEMINI_API_KEY $GEMINI_API_KEY
-    set -x OPENAI_API_KEY (cat $HOME/.AI-Key.txt | grep OPENAI_API_KEY | awk '{print $2}')
-    set -x AVANTE_OPENAI_API_KEY $OPENAI_API_KEY
-end
-
-#Aliases
-source $HOME/.common_aliases.sh
-#用于临时别名，某写情况下需要临时添加别名
-if test -f $HOME/.tmp_aliases.sh; source $HOME/.tmp_aliases.sh; end
-alias cat='batcat -p'
+source "$SH_FOOT/config_file/shell/xx.interactive.fish"
+alias ls='ls --color=auto -F'
 alias apt='sudo apt'
-alias ida='wine /home/hi/MySoftWare/IDA_Pro_7.7/ida64.exe'
-
-set-proxy
-
-#neovim 退出后会改变光标为Block，这里强制切换I
-function restore_cursor_shape --on-event fish_prompt
-    echo -en "\e[5 q"
-end
-
-if test -f $HOME/.autojump/share/autojump/autojump.fish; . $HOME/.autojump/share/autojump/autojump.fish; end
+alias cat='batcat -p'
+alias ida='wine $HOME/MySoftWare/IDA_Pro_7.7/ida64.exe'
 
 # 进入 $CLOUD 目录（含子目录）立即异步触发 Google Drive 双向同步
 function _cloud_auto_sync --on-variable PWD
@@ -45,4 +23,3 @@ function _cloud_auto_sync --on-variable PWD
     end
 end
 _cloud_auto_sync
-end
