@@ -1,12 +1,13 @@
 #!/bin/bash
 
-ScriptVersion="1.2"
+ScriptVersion="1.3"
 
 DEFAULT_DOWNLOAD_DIR="${HOME}/Downloads"
 
 CACHE_DIR="${HOME}/.cache/jumpserver"
 CACHE_FILE="${CACHE_DIR}/mfa_code"
 CACHE_TTL=60
+MFA_ACCOUNT="jumpserver"
 
 save_mfa_cache() {
 	local val="$1"
@@ -19,6 +20,25 @@ save_mfa_cache() {
 	chmod 600 "$CACHE_FILE" 2>/dev/null || true
 }
 
+resolve_mfa_cmd() {
+	local sibling
+	command -v mfa && return 0
+	sibling="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/mfa"
+	[[ -x "$sibling" ]] || return 1
+	printf '%s\n' "$sibling"
+}
+
+get_mfa_from_tool() {
+	local mfa_cmd generated
+	mfa_cmd=$(resolve_mfa_cmd) || return 1
+	if ! generated=$("$mfa_cmd" "$MFA_ACCOUNT") || [[ ! "$generated" =~ ^[0-9]{6}$ ]]; then
+		echo "Warning: mfa $MFA_ACCOUNT 未返回有效的六位验证码，将尝试缓存或手动输入。" >&2
+		return 1
+	fi
+	code="$generated"
+	return 0
+}
+
 get_or_prompt_mfa_code() {
 	local now
 	now=$(date +%s)
@@ -29,7 +49,12 @@ get_or_prompt_mfa_code() {
 		return 0
 	fi
 
-	# 2. Try reading from cache
+	# 2. Prefer a fresh OTP without caching it.
+	if get_mfa_from_tool; then
+		return 0
+	fi
+
+	# 3. Fall back to the cached code
 	if [ -f "$CACHE_FILE" ]; then
 		local cached_time cached_val
 		read -r cached_time cached_val <"$CACHE_FILE" 2>/dev/null
@@ -41,7 +66,7 @@ get_or_prompt_mfa_code() {
 		fi
 	fi
 
-	# 3. Cache missing or expired: prompt user in terminal
+	# 4. Cache missing or expired: prompt user in terminal
 	while [ -z "$code" ]; do
 		if ! read -r -p "请输入 MFA Code: " code; then
 			echo "" >&2
@@ -60,11 +85,12 @@ unset action
 unset remote_path
 unset local_path
 unset raw_cmd
+stay=0
 
 usage() {
 	cat <<EOF
-Usage: $(basename "$0") [options] get <ip> <otp_code> <remote_path> [local_path]
-   or: $(basename "$0") [options] put <ip> <otp_code> <local_path> [remote_path]
+Usage: $(basename "$0") [options] get <ip> [otp_code] <remote_path> [local_path]
+   or: $(basename "$0") [options] put <ip> [otp_code] <local_path> [remote_path]
    or: $(basename "$0") [options] <ip> [otp_code] [get|put] <path> [target_path]
    or: $(basename "$0") [options] <ip> [otp_code]
    or: $(basename "$0") -i <ip> [-a get|put] [-r <remote>] [-l <local>]
@@ -77,7 +103,7 @@ Operations:
 
 Arguments:
   <ip>                        Target host IP address
-  [otp_code]                  OTP dynamic verification code (cached for 60s)
+  [otp_code]                  6-digit OTP code; if omitted: mfa $MFA_ACCOUNT, then 60s cache, then manual input
 
 Options:
   -i, --ip IP                 Target host IP address
@@ -85,23 +111,26 @@ Options:
   -a, --action ACTION         Operation: 'get' or 'put'
   -r, --remote PATH           Remote file/directory path
   -l, --local PATH            Local file/directory path (default: ${DEFAULT_DOWNLOAD_DIR}/ for get)
-  --cmd CMD                   Raw SFTP command to execute
+  --cmd CMD                   Raw SFTP command to execute (exit afterwards by default)
+  --stay                      Stay in interactive SFTP session after command finishes
   -h, --help                  Display this help message and exit
   -d, --debug                 Run script in debug mode (set -x)
   -v, --version               Display script version
 
 Examples:
-  # 1. Interactive SFTP session (auto-uses cached MFA code or prompts)
+  # 1. Interactive SFTP session (automatic MFA)
   $(basename "$0") 10.200.3.6
   $(basename "$0") -i 10.200.3.6
 
-  # 2. Download remote file using options
+  # 2. Download remote file with automatic MFA
+  $(basename "$0") get 10.200.3.6 /data/app.log
   $(basename "$0") -i 10.200.3.6 -a get -r /data/app.log
 
   # 3. Download remote file with explicit OTP code
   $(basename "$0") get 10.200.3.6 123456 /data/app.log
 
-  # 4. Upload local file using options
+  # 4. Upload local file with automatic MFA
+  $(basename "$0") put 10.200.3.6 ./test.txt /data/
   $(basename "$0") -i 10.200.3.6 -a put -l ./test.txt -r /data/
 EOF
 }
@@ -110,6 +139,7 @@ main() {
 	local ip="$1"
 	local code="$2"
 	local cmd="$3"
+	local stay="${4:-0}"
 	local expect_file="/tmp/jumpserver_sftp_connect.expect"
 
 	cat <<EOF >"$expect_file"
@@ -118,6 +148,7 @@ main() {
 set ip   [lindex \$argv 0]
 set code [lindex \$argv 1]
 set cmd  [lindex \$argv 2]
+set stay [lindex \$argv 3]
 
 spawn sftp -P 2222 yangjing7@ops@\${ip}@jump.imgo.tv
 expect {
@@ -137,12 +168,24 @@ if {\$cmd ne ""} {
 		"sftp>"
 		{send "\$cmd\n"}
 	}
+	if {\$stay == 1} {
+		interact
+	} else {
+		set timeout -1
+		expect {
+			-re {(\r|\n)sftp>} {
+				send "bye\n"
+				expect eof
+			}
+			eof {}
+		}
+	}
+} else {
+	interact
 }
-
-interact
 EOF
 
-	expect "$expect_file" "$ip" "$code" "$cmd"
+	expect "$expect_file" "$ip" "$code" "$cmd" "$stay"
 }
 
 while getopts ":hdi:c:o:a:r:l:v-:" opt; do
@@ -162,6 +205,7 @@ while getopts ":hdi:c:o:a:r:l:v-:" opt; do
 		case "${OPTARG}" in
 		help) usage && exit 0 ;;
 		debug) set -x ;;
+		stay) stay=1 ;;
 		version)
 			echo "$0 -- Version $ScriptVersion"
 			exit 0
@@ -236,7 +280,7 @@ if [ -z "$ip" ] && [ -n "$1" ]; then
 fi
 
 # 4. Next positional: OTP Code if not set
-if [ -z "$code" ] && [ -n "$1" ]; then
+if [ -z "$code" ] && [[ "${1:-}" =~ ^[0-9]{6}$ ]]; then
 	code="$1"
 	shift
 fi
@@ -285,8 +329,6 @@ if [ -z "$ip" ]; then
 	exit 1
 fi
 
-get_or_prompt_mfa_code
-
 if [ "$action" = "get" ] && [ -z "$remote_path" ]; then
 	echo "Error: 'get' operation requires remote file path." >&2
 	usage >&2
@@ -305,6 +347,8 @@ if [ $# -gt 0 ]; then
 	exit 1
 fi
 
+get_or_prompt_mfa_code
+
 # Build SFTP command
 sftp_cmd=""
 if [ "$action" = "get" ]; then
@@ -319,4 +363,4 @@ elif [ -n "$raw_cmd" ]; then
 	sftp_cmd="$raw_cmd"
 fi
 
-main "$ip" "$code" "$sftp_cmd"
+main "$ip" "$code" "$sftp_cmd" "$stay"
