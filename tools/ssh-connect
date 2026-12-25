@@ -3,20 +3,42 @@ set -e
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/ssh/client.sh"
 
 parse_options connect "$@"
-shift $((OPTIND - 1))
-if (( $# > 0 )); then
-  if (( $# > 1 )) || [[ $1 != ?*@?* ]]; then
-    echo "Invalid target: $*" >&2
-    exit 1
-  fi
-  if [[ -n ${ip:-} || -n ${user:-} ]]; then
-    echo "Target USER@HOST cannot be combined with -i/--ip or -u/--user" >&2
-    exit 1
-  fi
-  user=${1%@*}
-  ip=${1#*@}
+if (( ${#positional_args[@]} > 1 )); then
+  echo "Invalid target: ${positional_args[*]}" >&2
+  exit 1
 fi
-init_input_info
+if (( ${#positional_args[@]} == 1 )); then
+  target=${positional_args[0]}
+  if [[ $target == *@* ]]; then
+    if [[ $target != ?*@?* || $target == *@*@* || -n $ip || -n $user ]]; then
+      echo 'Expected USER@HOST[:PORT] without -i or -u' >&2
+      exit 1
+    fi
+    user=${target%@*}
+    ip=${target#*@}
+    if [[ $ip =~ ^[^:]+:[^:]*$ ]]; then
+      if [[ -n $port ]]; then echo 'Port specified twice' >&2; exit 1; fi
+      port=${ip##*:}
+      validate_port "$port"
+      ip=${ip%:*}
+    fi
+  else
+    if [[ -n $ip || -z $user ]]; then
+      echo 'Bare HOST requires -u/--user, or use USER@HOST' >&2
+      exit 1
+    fi
+    ip=$target
+  fi
+fi
+if [[ -n $choose_mode ]]; then
+  if [[ -n $ip || -n $user || -n $port || -n ${key_file+x} || -n ${passwd+x} ]]; then
+    echo '--choose cannot be combined with target or auth options' >&2
+    exit 1
+  fi
+  init_input_info connect
+else
+  init_input_info last
+fi
 if [[ -n $is_sftp ]]; then
   run_client sftp "$user@$ip"
 else

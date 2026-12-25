@@ -3,8 +3,7 @@ set -e
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/ssh/client.sh"
 
 parse_options copy "$@"
-shift $((OPTIND - 1))
-obj=${1:-$file_target}
+obj=${positional_args[0]:-$file_target}
 if [[ -z $obj ]]; then
   echo 'Need target file/directory' >&2
   exit 1
