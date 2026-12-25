@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set +ax
+set -eo pipefail
+umask 077
+unset secret pass pass2 plain updated code tmp
+STORE="${MFA_STORE:-$HOME/.local/share/mfa/secrets.gpg}"
+if [[ -t 0 ]]; then export GPG_TTY="$(tty 2>/dev/null || true)"; fi
+cleanup() {
+    unset secret pass pass2 plain updated code
+    if [[ -n $tmp ]]; then rm -f -- "$tmp"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+die() { printf 'mfa: %s\n' "$*" >&2; exit 1; }
+has() { command -v "$1" >/dev/null 2>&1; }
+usage() {
+    cat <<'HELP'
+mfa [-c|--copy] [NAME]   显示或复制验证码；省略名称时用 fzf 选择，否则列出账号
+mfa add [-f|--force] NAME  添加账号，-f 覆盖已有账号
+mfa rm NAME              删除账号
+mfa list | ls            列出账号
+mfa path                 显示密文库路径
+mfa -h | --help          帮助
+MFA_STORE 默认 ~/.local/share/mfa/secrets.gpg；请勿放入公开仓库。
+TOTP: SHA-1 / 30秒 / 6位。依赖 gpg 和 oathtool 或 python3。
+可选：fzf、wl-copy、xclip、xsel、pbcopy。
+HELP
+}
+validate_name() {
+    [[ -n $1 && $1 != [-#]* && $1 != *[[:space:]]* ]] || die '名称不能为空、包含空白或以 #、- 开头'
+}
+prompt() {
+    printf '%s: ' "$1" >&2
+    IFS= read -rs "$2" || die '输入中断'
+    printf '\n' >&2
+}
+# Only stdin carries the Base32 seed to the calculator.
+totp() {
+    if has oathtool; then
+        oathtool --totp --base32 -
+    elif has python3; then
+        python3 -c '
+import base64, hashlib, hmac, sys, time
+s = sys.stdin.read().strip()
+k = base64.b32decode(s + "=" * (-len(s) % 8))
+c = (int(time.time()) // 30).to_bytes(8, "big")
+h = hmac.new(k, c, hashlib.sha1).digest()
+o = h[-1] & 15
+print("%06d" % ((int.from_bytes(h[o:o+4], "big") & 0x7fffffff) % 1000000))'
+    else
+        return 1
+    fi
+}
+calculate() {
+    has oathtool || has python3 || die '需要 oathtool 或 python3'
+    code=$(printf '%s' "$secret" | totp 2>/dev/null) || die 'Base32 无效或计算失败'
+    [[ $code =~ ^[0-9]{6}$ ]] || die '验证码格式错误'
+}
+loopback() {
+    gpg --quiet --batch --yes --pinentry-mode loopback --passphrase-fd 3 "$@" 3< <(printf '%s\n' "$pass")
+}
+load() {
+    [[ -f $STORE ]] || die '未找到密文库，请检查 mfa path 或用 mfa add NAME 创建'
+    if [[ $1 == edit ]]; then
+        prompt '主口令' pass
+        [[ -n $pass ]] || die '口令不能为空'
+        plain=$(loopback --decrypt "$STORE") || die '解密失败，未修改密文库'
+    else
+        plain=$(gpg --quiet --decrypt "$STORE") || die '解密失败'
+    fi
+}
+# Prefix names for literal comparison (including numeric names 01 and 1).
+rows() {
+    printf '%s\n' "$plain" | MFA_TARGET="$name" awk -F '\t' -v mode="$1" '
+        { sub(/\r$/, "") }
+        /^#/ { if (mode=="drop") print; next }
+        /^[[:space:]]*$/ { next }
+        NF != 2 || !$1 && $1 == "" || $2 == "" { exit 2 }
+        { hit = (":" $1 == ":" ENVIRON["MFA_TARGET"])
+          if (mode=="list") print $1
+          if (mode=="get" && hit) print $2
+          if (mode=="drop" && !hit) print }
+    '
+}
+save() {
+    local dir base candidate
+    dir=$(dirname "$STORE")
+    base=${STORE##*/}
+    [[ -d $dir ]] || mkdir -p -m 700 "$dir"
+    candidate="$dir/.${base}.tmp.$$"
+    (set -C; : > "$candidate") || die '无法创建临时文件'
+    tmp=$candidate
+    printf '%s\n' "$updated" | loopback --symmetric --cipher-algo AES256 --output "$tmp" || die '加密失败'
+    [[ -s $tmp ]] || die '密文为空'
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$STORE"
+    tmp=''
+}
+edit() {
+    local action=$1 force=no found
+    shift
+    if [[ $action == add && ( $1 == -f || $1 == --force ) ]]; then force=yes; shift; fi
+    [[ $# == 1 ]] || die '需要一个账号名称，见 mfa --help'
+    name=$1
+    validate_name "$name"
+    if [[ $action == add ]]; then
+        prompt 'Base32 Secret' secret
+        secret=$(printf '%s' "$secret" | tr -d '[:space:]' | tr 'a-z' 'A-Z')
+        [[ $secret =~ ^[A-Z2-7]+=*$ ]] || die 'Base32 格式错误'
+        calculate
+    fi
+    if [[ $action == add && ! -e $STORE && ! -L $STORE ]]; then
+        prompt '新主口令' pass
+        prompt '确认主口令' pass2
+        [[ -n $pass && $pass == "$pass2" ]] || die '口令为空或两次输入不一致'
+        plain=$'# name\tbase32_secret'
+    else
+        load edit
+    fi
+    found=$(rows get) || die '密文库格式错误'
+    if [[ $action == rm ]]; then
+        [[ -n $found ]] || die '账号不存在'
+    elif [[ -n $found && $force != yes ]]; then
+        die '账号已存在，使用 add -f 覆盖'
+    fi
+    updated=$(rows drop) || die '密文库格式错误'
+    [[ -n $updated ]] || updated=$'# name\tbase32_secret'
+    if [[ $action == add ]]; then updated+=$'\n'"$name"$'\t'"$secret"; fi
+    save
+    printf '%s: %s\n' "$action" "$name" >&2
+}
+clipboard() {
+    if has pbcopy; then pbcopy
+    elif [[ -n $WAYLAND_DISPLAY ]] && has wl-copy; then wl-copy
+    elif [[ -n $DISPLAY ]] && has xclip; then xclip -selection clipboard
+    elif [[ -n $DISPLAY ]] && has xsel; then xsel --clipboard --input
+    else return 1; fi
+}
+name=''
+copy=no
+case $1 in
+    -h|--help) usage; exit ;;
+    path) printf '%s\n' "$STORE"; exit ;;
+    add|rm) edit "$@"; exit ;;
+    list|ls) load read; rows list; exit ;;
+    -c|--copy) copy=yes; shift ;;
+    --) shift ;;
+esac
+[[ $# -le 1 ]] || die '参数过多，见 mfa --help'
+if [[ $# == 1 ]]; then name=$1; validate_name "$name"; fi
+load read
+if [[ -z $name ]]; then
+    if [[ -t 0 && -t 1 ]] && has fzf; then
+        name=$(rows list | fzf --prompt='MFA > ') || exit 1
+    else
+        rows list; exit
+    fi
+fi
+secret=$(rows get) || die '密文库格式错误'
+[[ -n $secret ]] || die '账号不存在'
+calculate
+if [[ $copy == yes ]]; then
+    printf '%s' "$code" | clipboard || die '剪贴板不可用或复制失败'
+    printf 'Copied code for %s\n' "$name" >&2
+else
+    printf '%s\n' "$code"
+fi
