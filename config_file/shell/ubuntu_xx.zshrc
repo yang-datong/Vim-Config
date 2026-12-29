@@ -20,6 +20,7 @@ colors
 # Ubuntu 环境
 export PATH=$HOME/.local/bin:$PATH
 export PATH=$HOME/MySoftWare/jadx/bin:$PATH
+export PATH="$(npm prefix -g)/bin:$PATH"
 
 export SH_FOOT=$HOME/sh_foot
 export CLOUD=$HOME/Documents/GoogleDrive
