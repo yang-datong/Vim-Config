@@ -1,7 +1,9 @@
 [[ $- == *i* ]] || return
 
-export PATH=$HOME/.local/bin:$PATH
-export PATH=$HOME/MySoftWare/jadx/bin:$PATH
+export N_PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/MySoftWare/jadx/bin:$PATH"
+export PATH="$HOME/.npm-global/bin:$PATH"
 
 export SH_FOOT=$HOME/sh_foot
 export CLOUD=$HOME/Documents/GoogleDrive
