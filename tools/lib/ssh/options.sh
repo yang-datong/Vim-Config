@@ -1,5 +1,5 @@
 usage() {
-  local suffix=' [--] FILE_OR_DIRECTORY'
+  local suffix=' [--] FILE_OR_DIRECTORY...'
   [[ $1 != connect ]] || suffix=' [USER@HOST[:PORT] | HOST]'
   cat <<HELP
 Usage: ${0##*/} [options]$suffix
@@ -14,8 +14,8 @@ Usage: ${0##*/} [options]$suffix
   -P, --port PORT        SSH port (default: 22)
 HELP
   if [[ $1 == copy ]]; then
-    echo "  -f, --file FILE        Copy target"
-    echo "  -D, --directory DIR    Copy directory"
+    echo "  -f, --file FILE        Copy target (repeatable)"
+    echo "  -D, --directory DIR    Copy directory (repeatable)"
   else
     cat <<HELP
   -c, --choose           Select a saved connection
@@ -39,7 +39,8 @@ validate_port() {
 parse_options() {
   local mode=$1 opt arg value
   shift
-  unset ip user passwd key_file port is_sftp choose_mode file_target
+  unset ip user passwd key_file port is_sftp choose_mode
+  file_targets=()
   positional_args=()
   while (( $# )); do
     arg=$1
@@ -64,7 +65,7 @@ parse_options() {
           return 1
         fi
         case $opt in
-          -i|--ip|-u|--user|-P|--port|--key)
+          -i|--ip|-u|--user|-P|--port|--key|-f|--file|-D|--directory)
             if [[ -z $value ]]; then echo "Empty value for $opt" >&2; return 1; fi ;;
         esac ;;
       -h|-v|-d|-s|-c)
@@ -83,7 +84,7 @@ parse_options() {
       --key) key_file=$value ;;
       -f|--file|-D|--directory)
         if [[ $mode != copy ]]; then echo "Invalid option: $opt" >&2; return 1; fi
-        file_target=$value ;;
+        file_targets+=("$value") ;;
       -c|--choose|--sftp)
         if [[ $mode != connect ]]; then echo "Invalid option: $opt" >&2; return 1; fi
         if [[ $opt == --sftp ]]; then is_sftp=1; else choose_mode=1; fi ;;

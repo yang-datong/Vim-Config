@@ -3,17 +3,47 @@ set -e
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/ssh/client.sh"
 
 parse_options copy "$@"
-obj=${positional_args[0]:-$file_target}
-if [[ -z $obj ]]; then
+targets=("${file_targets[@]}" "${positional_args[@]}")
+if (( ${#targets[@]} == 0 )); then
   echo 'Need target file/directory' >&2
   exit 1
 fi
 
+local_targets=()
+remote_targets=()
+for obj in "${targets[@]}"; do
+  if [[ -z $obj ]]; then
+    echo 'Empty file/directory target' >&2
+    exit 1
+  fi
+  if [[ -f $obj || -d $obj ]]; then
+    local_targets+=("$obj")
+  else
+    remote_targets+=("$obj")
+  fi
+done
+
+if (( ${#local_targets[@]} > 0 && ${#remote_targets[@]} > 0 )); then
+  echo 'Cannot mix local uploads and remote downloads in one command' >&2
+  printf '  local:  %s\n' "${local_targets[@]}" >&2
+  printf '  remote: %s\n' "${remote_targets[@]}" >&2
+  exit 1
+fi
+
 init_input_info
-if [[ -f $obj || -d $obj ]]; then
+if (( ${#local_targets[@]} > 0 )); then
   echo 'Upload File'
-  run_client scp "$obj" "$user@$ip:."
+  run_client scp "${local_targets[@]}" "$user@$ip:."
 else
   echo 'Download File'
-  run_client scp "$user@$ip:$obj" .
+  if (( ${#remote_targets[@]} == 1 )); then
+    run_client scp "$user@$ip:${remote_targets[0]}" .
+  else
+    # OpenSSH scp opens one SSH connection per remote source, which breaks password.expect's
+    # single-prompt check. Run one scp per file so password auth works and still fails fast.
+    for obj in "${remote_targets[@]}"; do
+      echo "  -> $obj"
+      (run_client scp "$user@$ip:$obj" .)
+    done
+  fi
 fi
