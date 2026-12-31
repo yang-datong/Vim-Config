@@ -28,6 +28,7 @@ main() {
 	replace_symbols_link "$ME/.clang-format" "$SH_FOOT/config_file/xx.clang-format"
 	replace_symbols_link "$ME/.clangd" "$SH_FOOT/config_file/xx.clangd"
 	replace_symbols_link "$ME/.aria2/aria2.conf" "$SH_FOOT/config_file/aria2.conf"
+	replace_symbols_link "$ME/.axelrc" "$SH_FOOT/config_file/xx.axelrc"
 
 	replace_symbols_link "$ME/.tmux.conf" "$SH_FOOT/config_file/xx.tmux.conf"
 

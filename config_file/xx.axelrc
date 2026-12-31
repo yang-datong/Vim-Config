@@ -1,0 +1,29 @@
+# Optimal axel configuration (benchmarked on Axel 2.17.14, 2026-12-31)
+# Speed-first defaults without proxy; tested against USTC, HuaweiCloud, and oaistatic.com.
+
+# 8 connections hit the ~3.48 MiB/s (~29 Mbps) link ceiling reliably across both
+# domestic mirrors and overseas Cloudflare (oaistatic.com).
+# Avoid >=16: USTC failed at -n 16 and HuaweiCloud returned HTTP 403 at -n 32/64.
+num_connections = 8
+
+# 256 KiB read buffer (default is 5120 B = 5 KiB). Eliminated choppy stalls seen at 5 KiB.
+buffer_size = 262144
+
+# Faster dead-connection recovery (defaults: 45s / 20s).
+connection_timeout = 15
+reconnect_delay = 5
+
+# Keep crash-resume state every 10s (negligible overhead at ~3.5 MiB/s).
+save_state_interval = 10
+
+# No speed cap.
+max_speed = 0
+
+# Current environment has no IPv6 default route; remove this if you switch to an IPv6 network.
+use_protocol = ipv4
+
+# Disable env proxy (http_proxy/https_proxy) directly in axel.
+# Trade-off: blocked overseas hosts won't go through 127.0.0.1:7890.
+# Alternative (selective bypass): comment out `http_proxy =` and use:
+# no_proxy = ustc.edu.cn,tsinghua.edu.cn,huaweicloud.com,oaistatic.com
+http_proxy =
